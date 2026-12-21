@@ -285,7 +285,10 @@ class AdminController extends AbstractController
         ];
 
         /* @infection-ignore-all */
-        $this->logger->debug("Payload for $scope $environement", $payload);
+        $this->logger->debug("Payload for $scope $environement", [
+            HiPayHttpClientService::API_USERNAME => $payload[HiPayHttpClientService::API_USERNAME],
+            HiPayHttpClientService::API_ENV => $payload[HiPayHttpClientService::API_ENV],
+        ]);
 
         return new Configuration($payload);
     }

@@ -50,7 +50,7 @@
   },
   "require": {
     "php": "~8.2.0 || ~8.3.0 || ~8.4.0 || ~8.5.0",
-    "hipay/hipay-fullservice-sdk-php": "^2.24.1",
+    "hipay/hipay-fullservice-sdk-php": "^2.24.2",
     "giggsey/libphonenumber-for-php": "^9.0",
     "shopware/core": "^6.5.0 ||^6.6.0 || ^6.7.0",
     "shopware/storefront": "^6.5.0 ||^6.6.0 || ^6.7.0"
