@@ -26,6 +26,7 @@ use HiPay\Fullservice\Gateway\Request\Info\CustomerShippingInfoRequest;
 use HiPay\Fullservice\Gateway\Request\Order\HostedPaymentPageRequest;
 use HiPay\Fullservice\Gateway\Request\Order\OrderRequest;
 use HiPay\Payment\Enum\HipayLoggerChannel;
+use HiPay\Payment\Exception\PaymentDeclinedException;
 use HiPay\Payment\Helper\IpAddress;
 use HiPay\Payment\Helper\Source;
 use HiPay\Payment\Service\HiPayHttpClientService;
@@ -71,6 +72,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 #[WithMonologChannel(HipayLoggerChannel::API)]
 abstract class AbstractPaymentMethod extends AbstractPaymentHandler implements PaymentMethodInterface
 {
+    public const RETURN_CANCEL = 'cancel';
+
     protected ?Request $request;
 
     /** @var int Initial payment position */
@@ -138,6 +141,22 @@ abstract class AbstractPaymentMethod extends AbstractPaymentHandler implements P
         return $orderTransaction;
     }
 
+    private function isOrderEligible(OrderTransactionEntity $orderTransaction): bool
+    {
+        if (static::hasDefaultAvailabilityRule()) {
+            return true;
+        }
+
+        $order = $orderTransaction->getOrder();
+        $billingAddress = $order->getBillingAddress() ?? $order->getAddresses()?->get($order->getBillingAddressId());
+
+        return static::isEligible(
+            (string) $order->getCurrency()?->getIsoCode(),
+            $billingAddress?->getCountry()?->getIso(),
+            $order->getAmountTotal()
+        );
+    }
+
     public function supports(
         PaymentHandlerType $type,
         string $paymentMethodId,
@@ -161,9 +180,19 @@ abstract class AbstractPaymentMethod extends AbstractPaymentHandler implements P
 
             $orderTransaction = $this->loadOrderTransaction($transaction->getOrderTransactionId(), $context);
 
+            if (!$this->isOrderEligible($orderTransaction)) {
+                $message = 'The order is not eligible for the payment method ' . static::getProductCode()
+                    . ' (currency, billing country or amount): no request was sent to HiPay';
+                $this->logger->warning($message);
+
+                throw PaymentException::asyncProcessInterrupted($transaction->getOrderTransactionId(), $message);
+            }
+
             $locale = $this->localeProvider->getLocaleFromContext($context);
             $redirectUri = $this->getRedirectUri($orderTransaction, $transaction->getReturnUrl(), $locale, $context);
 
+        } catch (PaymentException $e) {
+            throw $e;
         } catch (\Throwable $e) {
 
             $message = 'An error occurred during the communication with external payment gateway : ' . $e->getMessage();
@@ -184,6 +213,16 @@ abstract class AbstractPaymentMethod extends AbstractPaymentHandler implements P
         $orderTransactionId = $transaction->getOrderTransactionId();
 
         if ($return = $request->query->getAlpha('return')) {
+            if (static::usesDistinctReturnStates()) {
+                if ($return === self::RETURN_CANCEL) {
+                    throw PaymentException::customerCanceled($orderTransactionId, 'Payment cancelled or expired');
+                }
+
+                if ($return === TransactionState::DECLINED) {
+                    throw new PaymentDeclinedException($orderTransactionId);
+                }
+            }
+
             throw PaymentException::asyncFinalizeInterrupted($orderTransactionId, 'Payment ' . $return);
         }
 
@@ -317,6 +356,41 @@ abstract class AbstractPaymentMethod extends AbstractPaymentHandler implements P
         return null;
     }
 
+    public static function hasDefaultAvailabilityRule(): bool
+    {
+        return true;
+    }
+
+    public static function isActiveByDefault(): bool
+    {
+        return true;
+    }
+
+    public static function isEligible(string $currency, ?string $country, ?float $amount): bool
+    {
+        $currencies = static::getCurrencies();
+        $countries = static::getCountries();
+
+        if (($currencies && !in_array($currency, $currencies, true)) || ($countries && !in_array($country, $countries, true))) {
+            return false;
+        }
+
+        if ($amount === null) {
+            return true;
+        }
+
+        $amount = round($amount, 2);
+        $minAmount = static::getMinAmount();
+        $maxAmount = static::getMaxAmount();
+
+        return ($minAmount === null || $amount >= $minAmount) && ($maxAmount === null || $amount <= $maxAmount);
+    }
+
+    public static function usesDistinctReturnStates(): bool
+    {
+        return false;
+    }
+
     public static function requiresBasket(): bool
     {
         return false;
@@ -401,14 +475,15 @@ abstract class AbstractPaymentMethod extends AbstractPaymentHandler implements P
 
         if ($this->config->isHostedFields() || static::forceHostedFields()) {
             // hosted fields
-            $request = $this->generateRequestHostedFields($orderTransaction, $returnUrl, $locale, $context);
+            $payload = $this->getHostedFieldsPayload();
+            $request = $this->generateRequestHostedFields($orderTransaction, $returnUrl, $locale, $context, $payload);
             $this->logger->info('Sending an hosted fields request', [$request]);
 
             $isApplePay = isset($request->custom_data['isApplePay']);
 
             $client = $this->clientService->getConfiguredClient($isApplePay);
 
-            $response = $client->requestNewOrder($request);
+            $response = $client->requestNewOrder($request, $payload['data_id'] ?? null);
             $this->logger->info('Hosted fields response received', $response->toArray());
 
             return $this->handleHostedFieldResponse($orderTransaction, $response, $returnUrl, $context);
@@ -451,17 +526,31 @@ abstract class AbstractPaymentMethod extends AbstractPaymentHandler implements P
     }
 
     /**
+     *
+     * @return array<string, mixed>
+     */
+    private function getHostedFieldsPayload(): array
+    {
+        $payload = json_decode((string) $this->request->get('hipay-response', '[]'), true);
+
+        return is_array($payload) ? $payload : [];
+    }
+
+    /**
      * Generate the request on hosted fields mode.
+     *
+     * @param array<string, mixed> $payload
      */
     private function generateRequestHostedFields(
         OrderTransactionEntity $orderTransaction,
         string $returnUrl,
         string $locale,
-        Context $context
+        Context $context,
+        array $payload
     ): OrderRequest {
         $orderRequest = $this->hydrateGenericOrderRequest(new OrderRequest(), $orderTransaction, $returnUrl, $locale, $context);
 
-        if (!empty($payload = json_decode($this->request->get('hipay-response', '[]'), true))) {
+        if (!empty($payload)) {
             $requestInfo = $payload['browser_info'] ?? [];
 
             $browserInfo = new BrowserInfo();
@@ -540,9 +629,10 @@ abstract class AbstractPaymentMethod extends AbstractPaymentHandler implements P
         $orderRequest->pending_url = static::usesPendingPage()
             ? $this->getPendingUrl($returnUrl, $orderTransaction->getId())
             : $returnUrl;
-        $orderRequest->decline_url = $returnUrl . '&return=' . TransactionState::ERROR;
+        $distinctReturns = static::usesDistinctReturnStates();
+        $orderRequest->decline_url = $returnUrl . '&return=' . ($distinctReturns ? TransactionState::DECLINED : TransactionState::ERROR);
         $orderRequest->exception_url = $returnUrl . '&return=' . TransactionState::ERROR;
-        $orderRequest->cancel_url = $returnUrl . '&return=' . TransactionState::ERROR;
+        $orderRequest->cancel_url = $returnUrl . '&return=' . ($distinctReturns ? self::RETURN_CANCEL : TransactionState::ERROR);
 
         $orderRequest->notify_url = $this->request->getSchemeAndHttpHost() . '/api/hipay/notify';
 

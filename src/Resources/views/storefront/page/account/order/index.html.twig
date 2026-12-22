@@ -1,0 +1,16 @@
+{% sw_extends '@Storefront/storefront/page/account/order/index.html.twig' %}
+
+{% block page_checkout_confirm_header %}
+    {% if page.errorCode == 'HIPAY__PAYMENT_DECLINED' %}
+        {% sw_include '@Storefront/storefront/utilities/alert.html.twig' with {
+            type: 'danger',
+            content: 'hipay.payment.declined'|trans|sw_sanitize
+        } %}
+
+        <h1 class="confirm-main-header">
+            {{ 'account.completePayment'|trans|sw_sanitize }}
+        </h1>
+    {% else %}
+        {{ parent() }}
+    {% endif %}
+{% endblock %}

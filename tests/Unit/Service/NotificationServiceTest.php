@@ -48,6 +48,16 @@ class NotificationServiceTest extends TestCase
 
     private function addSignature(Request $request, string $algo, string $passphrase)
     {
+        $request->initialize(
+            $request->query->all(),
+            $request->request->all(),
+            $request->attributes->all(),
+            $request->cookies->all(),
+            $request->files->all(),
+            $request->server->all(),
+            http_build_query($request->request->all())
+        );
+
         $request->headers->add([
             'x-allopass-signature' => hash($algo, $request->getContent() . $passphrase),
         ]);

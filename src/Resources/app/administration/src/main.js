@@ -1,5 +1,6 @@
 import './service/hipayService';
 import './styles/hipay-plugin-icon.scss';
+import './styles/hipay-payment-card.scss';
 
 import './config/hipay-html-bloc';
 import './config/hipay-help-bloc';

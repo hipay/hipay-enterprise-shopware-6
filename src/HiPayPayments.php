@@ -25,6 +25,7 @@ use HiPay\Payment\PaymentMethod\Paypal;
 use HiPay\Payment\PaymentMethod\Przelewy24;
 use HiPay\Payment\PaymentMethod\SepaDirectDebit;
 use HiPay\Payment\PaymentMethod\Sofort;
+use HiPay\Payment\PaymentMethod\Twint;
 use HiPay\Payment\Service\ImageImportService;
 use Shopware\Core\Framework\Context;
 use Shopware\Core\Framework\DataAbstractionLayer\EntityRepository;
@@ -110,6 +111,7 @@ class HiPayPayments extends Plugin
         Przelewy24::class,
         SepaDirectDebit::class,
         Sofort::class,
+        Twint::class,
     ];
 
     private string $paymentMethodRepoName = 'payment_method.repository';
@@ -191,10 +193,13 @@ class HiPayPayments extends Plugin
     {
         foreach (self::PAYMENT_METHODS as $paymentMethod) {
             $this->addPaymentMethod($paymentMethod, $context->getContext());
+            $isActive = $paymentMethod::isActiveByDefault();
             $this->setPaymentMethodIsActive(
-                true,
+                $isActive,
                 $paymentMethod,
-                $context->getContext()
+                $context->getContext(),
+                'media',
+                !$isActive
             );
         }
         parent::activate($context);
@@ -453,6 +458,10 @@ class HiPayPayments extends Plugin
      */
     private function getRule(string $classname, Context $context): ?array
     {
+        if (!$classname::hasDefaultAvailabilityRule()) {
+            return null;
+        }
+
         /** @var EntityRepository */
         $ruleRepo = $this->container->get('rule.repository');
         $ruleCriteria = (new Criteria())

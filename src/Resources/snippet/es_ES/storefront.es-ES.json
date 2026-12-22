@@ -1,5 +1,9 @@
 {
   "hipay": {
+    "payment": {
+      "cancelled": "Su pago se ha cancelado o ha caducado. Elija un método de pago e inténtelo de nuevo.",
+      "declined": "Su pago ha sido rechazado. Elija otro método de pago o inténtelo de nuevo."
+    },
     "hosted-page": {
       "redirect-message": "Será redirigido a una página de pago externa. Por favor, no actualice la página durante el proceso"
     },

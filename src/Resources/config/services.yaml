@@ -76,11 +76,26 @@ services:
     HiPay\Payment\Controller\HipayPendingController:
         $orderTransactionRepository: '@order_transaction.repository'
 
+    HiPay\Payment\Controller\HipayCancelController:
+        $orderRepository: '@order.repository'
+
     HiPay\Payment\Controller\HipayStorefrontController:
         $hipayCardTokenRepository: '@hipay_card_token.repository'
 
     HiPay\Payment\Route\HipayCardToken\HipayCardTokenRoute:
         $tokenRepository: '@hipay_card_token.repository'
+
+    HiPay\Payment\Core\Checkout\Payment\Eligibility\PaymentEligibilityChecker:
+        arguments:
+            $orderRepository: '@order.repository'
+
+    HiPay\Payment\Core\Checkout\Payment\Eligibility\EligiblePaymentMethodRoute:
+        decorates: Shopware\Core\Checkout\Payment\SalesChannel\PaymentMethodRoute
+        arguments:
+            $decorated: '@.inner'
+
+    HiPay\Payment\Core\Checkout\Payment\Eligibility\PaymentEligibilityValidator:
+        tags: ['shopware.cart.validator']
 
     HiPay\Payment\PaymentMethod\:
         resource: '../../PaymentMethod/*.php'
@@ -88,19 +103,25 @@ services:
         arguments:
             $orderCustomerRepository: '@order_customer.repository'
             $orderTransactionRepository: '@order_transaction.repository'
-        tags: ['shopware.payment.method']
+        tags:
+            - 'shopware.payment.method'
+            - { name: 'monolog.logger', channel: 'hipay_api' }
 
     HiPay\Payment\PaymentMethod\Multibanco:
         arguments:
             $orderCustomerRepository: '@order_customer.repository'
             $orderTransactionRepository: '@order_transaction.repository'
-        tags: ['shopware.payment.method']
+        tags:
+            - 'shopware.payment.method'
+            - { name: 'monolog.logger', channel: 'hipay_api' }
 
     HiPay\Payment\PaymentMethod\Paypal:
         arguments:
             $orderCustomerRepository: '@order_customer.repository'
             $orderTransactionRepository: '@order_transaction.repository'
-        tags: ['shopware.payment.method']
+        tags:
+            - 'shopware.payment.method'
+            - { name: 'monolog.logger', channel: 'hipay_api' }
 
     HiPay\Payment\ScheduledTask\UpdatePaymentStatus\UpdatePaymentStatusTask:
         tags: ['shopware.scheduled.task']

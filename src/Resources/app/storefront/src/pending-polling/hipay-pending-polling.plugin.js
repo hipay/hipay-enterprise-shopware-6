@@ -21,14 +21,14 @@ export default class HipayPendingPollingPlugin extends window.PluginBaseClass {
     })
       .then((response) => (response.ok ? response.json() : { status: 'pending' }))
       .catch(() => ({ status: 'pending' }))
-      .then((result) => this._handle(result.status));
+      .then((result) => this._handle(result.status, result.return));
   }
 
-  _handle(status) {
+  _handle(status, returnState = 'error') {
     if (status === 'success') {
       this._redirect(this.options.finalizeUrl);
     } else if (status === 'failed') {
-      this._redirect(this._withParam(this.options.finalizeUrl, 'return', 'error'));
+      this._redirect(this._withParam(this.options.finalizeUrl, 'return', returnState));
     } else if (Date.now() - this._startedAt >= this.options.timeout) {
       this._redirect(this.options.finalizeUrl);
     } else {

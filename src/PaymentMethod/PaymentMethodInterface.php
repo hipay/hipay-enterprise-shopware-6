@@ -56,4 +56,24 @@ interface PaymentMethodInterface
      * Return the technical name of the payment method.
      */
     public static function getTechnicalName(): string;
+
+    /**
+     * Whether the plugin attaches an availability rule built from countries, currencies and amounts.
+     */
+    public static function hasDefaultAvailabilityRule(): bool;
+
+    /**
+     * Whether the payment method is activated with the plugin.
+     */
+    public static function isActiveByDefault(): bool;
+
+    /**
+     * Check currency, billing country and amount against the payment method restrictions.
+     */
+    public static function isEligible(string $currency, ?string $country, ?float $amount): bool;
+
+    /**
+     * Whether declined and cancelled payments lead to distinct transaction states and messages.
+     */
+    public static function usesDistinctReturnStates(): bool;
 }

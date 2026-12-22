@@ -22,6 +22,7 @@ use HiPay\Payment\Enum\HipayLoggerChannel;
 use HiPay\Payment\Enum\RefundStatus;
 use HiPay\Payment\Exception\ExpiredNotificationException;
 use HiPay\Payment\Exception\SkipNotificationException;
+use HiPay\Payment\PaymentMethod\Twint;
 use Monolog\Attribute\WithMonologChannel;
 use Psr\Log\LoggerInterface;
 use Ramsey\Uuid\Uuid;
@@ -214,12 +215,13 @@ class NotificationService
     private function getStatus(int $codeStatus, InputBag $request): int
     {
         switch ($codeStatus) {
+            case TransactionStatus::EXPIRED:
+                return $request->get('payment_product') === Twint::getProductCode() ? static::CANCELLED : static::FAILED;
                 // Failed
             case TransactionStatus::AUTHENTICATION_FAILED:
             case TransactionStatus::BLOCKED:
             case TransactionStatus::DENIED:
             case TransactionStatus::REFUSED:
-            case TransactionStatus::EXPIRED:
             case 134: // Dispute lost
             case 178: // Soft decline
                 return static::FAILED;
@@ -383,7 +385,10 @@ class NotificationService
                     );
                 }
 
-                if ($stateMachine === OrderTransactionStates::STATE_FAILED) {
+                $cancelledTwint = $stateMachine === OrderTransactionStates::STATE_CANCELLED
+                    && ($data['payment_product'] ?? null) === Twint::getProductCode();
+
+                if ($stateMachine === OrderTransactionStates::STATE_FAILED || $cancelledTwint) {
                     $this->orderTransactionStateHandler->reopen($hipayOrder->getTransactionId(), $context);
                 }
 

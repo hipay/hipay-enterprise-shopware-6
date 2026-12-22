@@ -4,6 +4,7 @@
 
 - **Fix** : Fixed HiPay API passwords being written in clear text to the HiPay log files by the server access check
 - **Fix** : Updated HiPay PHP SDK to 2.24.2, which hardens the notification signature verification
+- **Add** : Added Twint payment method
 
 ## 3.6.0
 

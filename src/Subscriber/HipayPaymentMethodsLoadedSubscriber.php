@@ -21,6 +21,7 @@ use HiPay\Payment\PaymentMethod\Paypal;
 use HiPay\Payment\PaymentMethod\Przelewy24;
 use HiPay\Payment\PaymentMethod\SepaDirectDebit;
 use HiPay\Payment\PaymentMethod\Sofort;
+use HiPay\Payment\PaymentMethod\Twint;
 use Shopware\Core\Checkout\Payment\PaymentMethodCollection;
 use Shopware\Core\Framework\DataAbstractionLayer\Event\EntitySearchResultLoadedEvent;
 use Shopware\Core\Framework\Plugin\KernelPluginLoader\KernelPluginLoader;
@@ -52,6 +53,7 @@ class HipayPaymentMethodsLoadedSubscriber implements EventSubscriberInterface
         Przelewy24::class,
         SepaDirectDebit::class,
         Sofort::class,
+        Twint::class,
     ];
 
     public function __construct(

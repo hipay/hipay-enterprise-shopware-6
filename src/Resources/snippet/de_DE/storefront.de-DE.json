@@ -1,5 +1,9 @@
 {
   "hipay": {
+    "payment": {
+      "cancelled": "Ihre Zahlung wurde abgebrochen oder ist abgelaufen. Bitte wählen Sie eine Zahlungsart und versuchen Sie es erneut.",
+      "declined": "Ihre Zahlung wurde abgelehnt. Bitte wählen Sie eine andere Zahlungsart oder versuchen Sie es erneut."
+    },
     "hosted-page": {
       "redirect-message": "Sie werden auf eine externe Zahlungsseite weitergeleitet. Bitte aktualisieren Sie die Seite während des Vorgangs nicht"
     },

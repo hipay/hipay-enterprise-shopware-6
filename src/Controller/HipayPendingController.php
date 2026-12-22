@@ -5,6 +5,8 @@ namespace HiPay\Payment\Controller;
 use HiPay\Fullservice\Enum\Transaction\TransactionState;
 use HiPay\Fullservice\Enum\Transaction\TransactionStatus;
 use HiPay\Fullservice\Gateway\Model\Transaction;
+use HiPay\Payment\PaymentMethod\AbstractPaymentMethod;
+use HiPay\Payment\PaymentMethod\PaymentMethodInterface;
 use HiPay\Payment\Service\HiPayHttpClientService;
 use Psr\Log\LoggerInterface;
 use Shopware\Core\Checkout\Order\Aggregate\OrderTransaction\OrderTransactionEntity;
@@ -73,7 +75,7 @@ class HipayPendingController extends StorefrontController
     )]
     public function status(string $transactionId, SalesChannelContext $context): JsonResponse
     {
-        $criteria = (new Criteria([$transactionId]))->addAssociation('order');
+        $criteria = (new Criteria([$transactionId]))->addAssociations(['order', 'paymentMethod']);
         $orderTransaction = $this->orderTransactionRepository->search($criteria, $context->getContext())->first();
 
         if (!$orderTransaction instanceof OrderTransactionEntity || $orderTransaction->getOrder() === null) {
@@ -93,7 +95,32 @@ class HipayPendingController extends StorefrontController
             return new JsonResponse(['status' => self::STATUS_PENDING]);
         }
 
-        return new JsonResponse(['status' => self::resolveStatusFromTransactions($transactions)]);
+        $result = ['status' => self::resolveStatusFromTransactions($transactions)];
+        $handler = (string) $orderTransaction->getPaymentMethod()?->getHandlerIdentifier();
+
+        if (
+            $result['status'] === self::STATUS_FAILED
+            && is_a($handler, PaymentMethodInterface::class, true)
+            && $handler::usesDistinctReturnStates()
+        ) {
+            $result['return'] = self::resolveReturnFromTransactions($transactions);
+        }
+
+        return new JsonResponse($result);
+    }
+
+    public static function resolveReturnFromTransactions(array $transactions): string
+    {
+        foreach ($transactions as $transaction) {
+            if (
+                $transaction instanceof Transaction
+                && in_array($transaction->getStatus(), [TransactionStatus::CANCELLED, TransactionStatus::EXPIRED], true)
+            ) {
+                return AbstractPaymentMethod::RETURN_CANCEL;
+            }
+        }
+
+        return TransactionState::DECLINED;
     }
 
     public static function resolveStatusFromTransactions(array $transactions): string
